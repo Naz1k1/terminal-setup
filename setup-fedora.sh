@@ -111,12 +111,42 @@ DNF_PACKAGES=(
     jq
     git-delta
     lazygit
-    tealdeer
 )
 
 info "通过 dnf 安装终端、Zsh、Starship 与 CLI 工具..."
 run_cmd $SUDO dnf install -y "${DNF_PACKAGES[@]}"
 success "dnf 核心软件包安装完成"
+
+# 2.5 安装 tldr (tealdeer)：优先尝试 dnf，不可用时回退 GitHub Releases
+if command -v tldr &>/dev/null; then
+    success "tldr 已安装: $(tldr --version)"
+else
+    info "尝试安装 tealdeer (tldr)..."
+    if $DRY_RUN; then
+        echo -e "${YELLOW}[DRY-RUN]${NC} 尝试 dnf install -y tealdeer 或下载 tealdeer 二进制到 /usr/local/bin/tldr"
+    else
+        if $SUDO dnf install -y tealdeer 2>/dev/null; then
+            success "tealdeer 已通过 dnf 安装"
+        else
+            ARCH="$(uname -m)"
+            case "$ARCH" in
+                x86_64|aarch64)
+                    TMP_TLDR="$(mktemp -d)"
+                    if curl -fsSL --max-time 20 "https://github.com/tealdeer-rs/tealdeer/releases/latest/download/tealdeer-linux-${ARCH}-musl" -o "$TMP_TLDR/tldr"; then
+                        $SUDO install -m 0755 "$TMP_TLDR/tldr" /usr/local/bin/tldr
+                        success "tldr (tealdeer) 已通过 GitHub Releases 安装"
+                    else
+                        warn "tealdeer 下载超时，已跳过（可稍后手动安装 tldr）"
+                    fi
+                    rm -rf "$TMP_TLDR"
+                    ;;
+                *)
+                    warn "不支持的架构 $ARCH，跳过 tealdeer"
+                    ;;
+            esac
+        fi
+    fi
+fi
 
 # 3. 安装 MesloLGS NF 字体并刷新桌面字体缓存
 FONT_DIR="$HOME/.local/share/fonts"
